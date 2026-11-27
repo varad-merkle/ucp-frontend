@@ -10,9 +10,10 @@
 import { useState, type FormEvent } from 'react'
 
 import { formatAmount, titleCase } from '../../lib/format'
+import { Markdown } from '../../lib/markdown'
 import type { CheckoutDetails, CheckoutView, UcpMessage } from '../../lib/types'
 import { useChat } from '../../state/ChatContext'
-import { IconExternal } from '../icons'
+import { IconExternal, IconLock } from '../icons'
 // import { IconCheck } from '../icons'  // used by the payment buttons, switched off for now
 
 type Field = keyof CheckoutDetails
@@ -28,16 +29,16 @@ const STATUS: Record<string, { label: string; hint: string; tone: 'success' | 'w
 }
 
 // Placeholders describe the field rather than show sample values, so they aren't mistaken for defaults.
-const FIELDS: { name: Field; label: string; placeholder: string; type?: string; wide?: boolean }[] = [
-  { name: 'email', label: 'Email', placeholder: 'name@example.com', type: 'email', wide: true },
-  { name: 'first_name', label: 'First name', placeholder: 'First name' },
-  { name: 'last_name', label: 'Last name', placeholder: 'Last name' },
-  { name: 'phone', label: 'Phone', placeholder: 'With country code, e.g. +1 …', type: 'tel', wide: true },
-  { name: 'street_address', label: 'Street address', placeholder: 'House number and street', wide: true },
-  { name: 'city', label: 'City', placeholder: 'City' },
-  { name: 'region', label: 'State / region', placeholder: 'If the address has one' },
-  { name: 'postal_code', label: 'Postal / ZIP code', placeholder: 'Postal code' },
-  { name: 'country', label: 'Country code', placeholder: 'Two letters: US, IN, GB…' },
+const FIELDS: { name: Field; label: string; placeholder: string; type?: string; wide?: boolean; autoComplete: string }[] = [
+  { name: 'email', label: 'Email', placeholder: 'name@example.com', type: 'email', wide: true, autoComplete: 'email' },
+  { name: 'first_name', label: 'First name', placeholder: 'First name', autoComplete: 'shipping given-name' },
+  { name: 'last_name', label: 'Last name', placeholder: 'Last name', autoComplete: 'shipping family-name' },
+  { name: 'phone', label: 'Phone', placeholder: 'With country code, e.g. +1 …', type: 'tel', wide: true, autoComplete: 'shipping tel' },
+  { name: 'street_address', label: 'Street address', placeholder: 'House number and street', wide: true, autoComplete: 'shipping street-address' },
+  { name: 'city', label: 'City', placeholder: 'City', autoComplete: 'shipping address-level2' },
+  { name: 'region', label: 'State / region', placeholder: 'If the address has one', autoComplete: 'shipping address-level1' },
+  { name: 'postal_code', label: 'Postal / ZIP code', placeholder: 'Postal code', autoComplete: 'shipping postal-code' },
+  { name: 'country', label: 'Country code', placeholder: 'Two letters: US, IN, GB…', autoComplete: 'shipping country' },
 ]
 
 /**
@@ -67,10 +68,12 @@ function isBuyerOnly(message: UcpMessage): boolean {
 function DetailsForm({ initial, errors }: { initial: CheckoutDetails; errors: Partial<Record<Field, string>> }) {
   const { submitCheckoutDetails, sending } = useChat()
   const [details, setDetails] = useState<CheckoutDetails>(initial)
+  // Off by default: the address is only kept on the profile when the shopper asks.
+  const [saveToProfile, setSaveToProfile] = useState(false)
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
-    submitCheckoutDetails({ ...details, country: details.country.trim().toUpperCase() })
+    submitCheckoutDetails({ ...details, country: details.country.trim().toUpperCase() }, saveToProfile)
   }
 
   return (
@@ -87,6 +90,7 @@ function DetailsForm({ initial, errors }: { initial: CheckoutDetails; errors: Pa
               type={field.type ?? 'text'}
               value={details[field.name]}
               placeholder={field.placeholder}
+              autoComplete={field.autoComplete}
               maxLength={field.name === 'country' ? 2 : undefined}
               onChange={(event) => setDetails({ ...details, [field.name]: event.target.value })}
               disabled={sending}
@@ -96,6 +100,15 @@ function DetailsForm({ initial, errors }: { initial: CheckoutDetails; errors: Pa
           </label>
         ))}
       </div>
+      <label className="detailsform-check">
+        <input
+          type="checkbox"
+          checked={saveToProfile}
+          onChange={(event) => setSaveToProfile(event.target.checked)}
+          disabled={sending}
+        />
+        <span>Save these details to my profile for next time</span>
+      </label>
       <button type="submit" className="btn btn-primary btn-sm" disabled={sending}>
         Save details
       </button>
@@ -127,7 +140,7 @@ function Totals({ totals, currency }: { totals: CheckoutView['totals']; currency
 }
 
 export function CheckoutBlock({ checkout }: { checkout: CheckoutView }) {
-  const { send, sending } = useChat()
+  const { send, sending, beginPayment, awaitingPayment } = useChat()
   const open = !['completed', 'canceled'].includes(checkout.status)
   // Store errors about a detail the form collects are shown next to that field;
   // everything else stays in the card's message list.
@@ -236,7 +249,9 @@ export function CheckoutBlock({ checkout }: { checkout: CheckoutView }) {
         <div className="checkoutcard-messages">
           {messages.map((message, index) => (
             <div key={index} className={`message ${message.type}`}>
-              <span>{message.content}</span>
+              <span className="message-md">
+                <Markdown text={message.content} />
+              </span>
             </div>
           ))}
         </div>
@@ -254,12 +269,24 @@ export function CheckoutBlock({ checkout }: { checkout: CheckoutView }) {
               </span>
             )}
           </p>
-          <a className="btn btn-primary btn-block" href={storeUrl} target="_blank" rel="noopener noreferrer">
-            Continue to payment on {checkout.store ?? 'the store'}
+          <a
+            className="btn btn-primary btn-block"
+            href={storeUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            // The payment page opens in a new tab; watch the checkout so the chat learns the outcome.
+            onClick={() => beginPayment(checkout.store ?? 'the store', storeUrl)}
+          >
+            {awaitingPayment ? 'Reopen payment page' : `Continue to payment on ${checkout.store ?? 'the store'}`}
             <IconExternal size={14} />
           </a>
+          <p className="handoff-note">
+            <IconLock size={12} /> When you finish paying, come back here: the chat confirms whether the order went
+            through.
+          </p>
         </section>
       )}
+
 
       <footer className="checkoutcard-foot">
         <Totals totals={checkout.totals} currency={checkout.currency} />

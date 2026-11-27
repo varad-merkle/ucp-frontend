@@ -1,8 +1,10 @@
 /** Client for the UCP agent's chat and inspection endpoints. */
 
 import type {
+  CartReply,
   ChatReply,
   CheckoutDetails,
+  CheckoutStatusReply,
   Health,
   IdentityStatus,
   Profile,
@@ -16,13 +18,16 @@ export class AgentError extends Error {}
 const TOKEN_KEY = 'ucp-token'
 
 /**
- * The token from POST /api/login. Kept in localStorage so a page reload stays
- * logged in; the server holds tokens in memory, so a backend restart makes it
- * stale and the next request's 401 sends the user back to the login screen.
+ * The token from POST /api/login. Kept in sessionStorage: a page reload stays logged
+ * in, but closing the tab or browser logs out, so the next person on a shared machine
+ * gets the login screen, and the token is not left on disk. A token the server no longer
+ * knows gets a 401, which sends the user back to the login screen.
  */
 let token: string | null = null
 try {
-  token = localStorage.getItem(TOKEN_KEY)
+  // Older versions kept the token in localStorage; drop any leftover so it is never sent.
+  localStorage.removeItem(TOKEN_KEY)
+  token = sessionStorage.getItem(TOKEN_KEY)
 } catch {
   // storage blocked (private window etc.): log in each visit
 }
@@ -30,8 +35,8 @@ try {
 function setToken(value: string | null) {
   token = value
   try {
-    if (value) localStorage.setItem(TOKEN_KEY, value)
-    else localStorage.removeItem(TOKEN_KEY)
+    if (value) sessionStorage.setItem(TOKEN_KEY, value)
+    else sessionStorage.removeItem(TOKEN_KEY)
   } catch {
     // ignore
   }
@@ -106,6 +111,22 @@ export const api = {
     return result.username
   },
 
+  /** Create an account (name and email go to its profile), then log in as it. */
+  signup: async (details: {
+    username: string
+    password: string
+    first_name?: string
+    last_name?: string
+    email?: string
+  }) => {
+    const result = await json<{ token: string; username: string }>('/api/signup', {
+      method: 'POST',
+      body: JSON.stringify(details),
+    })
+    setToken(result.token)
+    return result.username
+  },
+
   /** Invalidate the token on the server (best effort) and forget it locally. */
   logout: async () => {
     try {
@@ -126,11 +147,11 @@ export const api = {
       body: JSON.stringify({ message, session_id: sessionId }),
     }),
 
-  /** The checkout card's delivery details form, saved in one update. */
-  checkoutDetails: (sessionId: string, details: CheckoutDetails) =>
+  /** The checkout card's delivery details form, saved in one update (and to the profile if asked). */
+  checkoutDetails: (sessionId: string, details: CheckoutDetails, saveToProfile = false) =>
     json<ChatReply>('/api/checkout/details', {
       method: 'POST',
-      body: JSON.stringify({ session_id: sessionId, details }),
+      body: JSON.stringify({ session_id: sessionId, details, save_to_profile: saveToProfile }),
     }),
 
   /** A cart card's Checkout button: opens the checkout for that store. */
@@ -138,6 +159,34 @@ export const api = {
     json<ChatReply>('/api/checkout/start', {
       method: 'POST',
       body: JSON.stringify({ session_id: sessionId, store }),
+    }),
+
+  /** The cart popup: every store's cart for this session, fresh from the stores. */
+  cart: (sessionId: string | null) =>
+    json<CartReply>('/api/cart', {
+      method: 'POST',
+      body: JSON.stringify({ session_id: sessionId }),
+    }),
+
+  /** Change a cart line's quantity from the cart popup; 0 removes it. */
+  cartQuantity: (sessionId: string, variantId: string, quantity: number) =>
+    json<ChatReply>('/api/cart/quantity', {
+      method: 'POST',
+      body: JSON.stringify({ session_id: sessionId, variant_id: variantId, quantity }),
+    }),
+
+  /** The checkout card's Cancel checkout button. */
+  cancelCheckout: (sessionId: string) =>
+    json<ChatReply>('/api/checkout/cancel', {
+      method: 'POST',
+      body: JSON.stringify({ session_id: sessionId }),
+    }),
+
+  /** Has the shopper paid on the store's checkout page? Polled while they are away. */
+  checkoutStatus: (sessionId: string) =>
+    json<CheckoutStatusReply>('/api/checkout/status', {
+      method: 'POST',
+      body: JSON.stringify({ session_id: sessionId }),
     }),
 
   /** The saved buyer profile and market preferences. */

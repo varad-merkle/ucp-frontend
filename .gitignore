@@ -23,5 +23,13 @@ dist-ssr
 *.sln
 *.sw?
 
+# Test coverage (npm run coverage)
+coverage/
 
+# SonarQube / SonarLint working folders
 .scannerwork/
+.sonarlint/
+
+# TypeScript incremental build info, Vercel CLI link
+*.tsbuildinfo
+.vercel/

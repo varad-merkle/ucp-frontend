@@ -11,6 +11,7 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -18,7 +19,31 @@ import {
 } from 'react'
 
 import { AgentError, api } from '../lib/api'
-import type { ChatReply, ChatState, CheckoutDetails, Message } from '../lib/types'
+import type { ChatReply, ChatState, CheckoutDetails, Message, PaymentStatus } from '../lib/types'
+
+/** While the shopper is on a store's payment page: what we are waiting for. */
+export type AwaitingPayment = {
+  store: string
+  url: string
+  startedAt: number
+  /** The latest answer from the store, once one has been asked for. */
+  last?: PaymentStatus['status']
+  checking: boolean
+  checkedAt?: number
+}
+
+/**
+ * How often the store is asked while the shopper is paying: often at first (most
+ * payments finish within a couple of minutes), then less and less, and never while
+ * this tab is hidden: coming back to the tab always asks at once. After POLL_FOR_MS
+ * only the "I've paid" button and returning to the tab ask.
+ */
+const POLL_FOR_MS = 20 * 60_000
+function pollDelay(elapsedMs: number): number {
+  if (elapsedMs < 2 * 60_000) return 10_000
+  if (elapsedMs < 6 * 60_000) return 20_000
+  return 45_000
+}
 
 const WELCOME: Message = {
   id: 'welcome',
@@ -46,9 +71,24 @@ type ChatContextValue = {
   state: ChatState
   sending: boolean
   send: (text: string) => void
-  submitCheckoutDetails: (details: CheckoutDetails) => void
+  submitCheckoutDetails: (details: CheckoutDetails, saveToProfile?: boolean) => void
   startCheckout: (storeId: string, storeName: string) => void
+  /** Cancel the open checkout at the store (and stop waiting for its payment). */
+  cancelCheckout: () => void
   newChat: () => void
+  /** The session id, for calls made outside the transcript (the cart popup). */
+  getSessionId: () => string | null
+  /** Apply a reply from outside the transcript: keeps the session and cart badge current. */
+  applyReply: (reply: ChatReply) => void
+  cartOpen: boolean
+  setCartOpen: (open: boolean) => void
+  awaitingPayment: AwaitingPayment | null
+  /** The shopper opened a store's payment page: start watching the checkout. */
+  beginPayment: (store: string, url: string) => void
+  /** Ask the store now (the "I've paid" button). */
+  checkPayment: () => void
+  /** Stop watching without changing the checkout. */
+  dismissPayment: () => void
 }
 
 const ChatContext = createContext<ChatContextValue | null>(null)
@@ -65,6 +105,8 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   const [suggestions, setSuggestions] = useState<string[]>(OPENING_SUGGESTIONS)
   const [state, setState] = useState<ChatState>(EMPTY_STATE)
   const [sending, setSending] = useState(false)
+  const [cartOpen, setCartOpen] = useState(false)
+  const [awaitingPayment, setAwaitingPayment] = useState<AwaitingPayment | null>(null)
 
   const sessionId = useRef<string | null>(null)
   const counter = useRef(0)
@@ -135,9 +177,9 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   )
 
   const submitCheckoutDetails = useCallback(
-    (details: CheckoutDetails) => {
+    (details: CheckoutDetails, saveToProfile = false) => {
       const sid = sessionId.current
-      if (sid) runTurn('Delivery details', () => api.checkoutDetails(sid, details))
+      if (sid) runTurn('Delivery details', () => api.checkoutDetails(sid, details, saveToProfile))
     },
     [runTurn],
   )
@@ -150,17 +192,150 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     [runTurn],
   )
 
+  const cancelCheckout = useCallback(() => {
+    const sid = sessionId.current
+    if (!sid) return
+    setAwaitingPayment(null)
+    runTurn('Cancel checkout', () => api.cancelCheckout(sid))
+  }, [runTurn])
+
   const newChat = useCallback(() => {
     sessionId.current = null
     counter.current = 0
     setMessages([WELCOME])
     setSuggestions(OPENING_SUGGESTIONS)
     setState(EMPTY_STATE)
+    setAwaitingPayment(null)
   }, [])
 
+  const getSessionId = useCallback(() => sessionId.current, [])
+
+  const applyReply = useCallback((reply: ChatReply) => {
+    sessionId.current = reply.session_id
+    setState(reply.state)
+  }, [])
+
+  // ------------------------------------------------------------ payment hand-off
+
+  const checkingPayment = useRef(false)
+
+  const beginPayment = useCallback((store: string, url: string) => {
+    setAwaitingPayment({ store, url, startedAt: Date.now(), checking: false })
+  }, [])
+
+  const dismissPayment = useCallback(() => setAwaitingPayment(null), [])
+
+  /** Ask the store how the checkout stands; a final answer is added to the transcript. */
+  const checkPayment = useCallback(() => {
+    const sid = sessionId.current
+    // Never alongside a chat turn: both touch the same session on the server.
+    if (!sid || checkingPayment.current || inFlight.current) return
+    checkingPayment.current = true
+    setAwaitingPayment((current) => (current ? { ...current, checking: true } : current))
+
+    void (async () => {
+      try {
+        const reply = await api.checkoutStatus(sid)
+        const { payment } = reply
+        const final = ['completed', 'canceled', 'expired', 'none'].includes(payment.status)
+        if (!final) {
+          setAwaitingPayment((current) =>
+            current ? { ...current, checking: false, last: payment.status, checkedAt: Date.now() } : current,
+          )
+          return
+        }
+        setAwaitingPayment(null)
+        setState(reply.state)
+        if (payment.status === 'none') return
+        // The outcome joins the conversation, so the shopper (and the agent, through its
+        // history on the server) knows the payment went through or did not.
+        const turn = ++counter.current
+        setMessages((current) => [
+          ...current,
+          { id: `p${turn}`, role: 'assistant', blocks: [{ type: 'payment', payment }, ...reply.blocks] },
+        ])
+        setSuggestions(
+          payment.status === 'completed'
+            ? ['Find something else', "What's in my cart?"]
+            : ["What's in my cart?", 'Checkout again'],
+        )
+      } catch {
+        setAwaitingPayment((current) =>
+          current ? { ...current, checking: false, last: 'unknown', checkedAt: Date.now() } : current,
+        )
+      } finally {
+        checkingPayment.current = false
+      }
+    })()
+  }, [])
+
+  // Watch the checkout while the shopper is away: on a timer, and right away when they
+  // come back to this tab (the usual moment a payment has just finished).
+  const watching = awaitingPayment !== null
+  const startedAt = awaitingPayment?.startedAt
+  useEffect(() => {
+    if (!watching || startedAt === undefined) return
+    let timer: number | undefined
+    const schedule = () => {
+      const elapsed = Date.now() - startedAt
+      if (elapsed >= POLL_FOR_MS) return
+      timer = window.setTimeout(() => {
+        if (document.visibilityState === 'visible') checkPayment()
+        schedule()
+      }, pollDelay(elapsed))
+    }
+    schedule()
+    // Focus and visibilitychange often fire together; the backend answers both from one store call.
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') checkPayment()
+    }
+    window.addEventListener('focus', onVisible)
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      window.clearTimeout(timer)
+      window.removeEventListener('focus', onVisible)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [watching, startedAt, checkPayment])
+
   const value = useMemo(
-    () => ({ messages, suggestions, state, sending, send, submitCheckoutDetails, startCheckout, newChat }),
-    [messages, suggestions, state, sending, send, submitCheckoutDetails, startCheckout, newChat],
+    () => ({
+      messages,
+      suggestions,
+      state,
+      sending,
+      send,
+      submitCheckoutDetails,
+      startCheckout,
+      cancelCheckout,
+      newChat,
+      getSessionId,
+      applyReply,
+      cartOpen,
+      setCartOpen,
+      awaitingPayment,
+      beginPayment,
+      checkPayment,
+      dismissPayment,
+    }),
+    [
+      messages,
+      suggestions,
+      state,
+      sending,
+      send,
+      submitCheckoutDetails,
+      startCheckout,
+      cancelCheckout,
+      newChat,
+      getSessionId,
+      applyReply,
+      cartOpen,
+      awaitingPayment,
+      beginPayment,
+      checkPayment,
+      dismissPayment,
+    ],
   )
 
   return <ChatContext.Provider value={value}>{children}</ChatContext.Provider>

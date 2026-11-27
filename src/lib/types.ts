@@ -177,11 +177,22 @@ export type MarketPreferences = {
   postal_code: string | null
 }
 
+/** The saved delivery address, used to pre-fill checkout. Country is a two-letter ISO code. */
+export type AddressProfile = {
+  street_address: string | null
+  city: string | null
+  region: string | null
+  postal_code: string | null
+  country: string | null
+}
+
 export type Profile = {
   id: number
   schema_version: number
   buyer: BuyerProfile
   market: MarketPreferences
+  /** Missing on backends without the saved-address feature. */
+  address?: AddressProfile
   updated_at: string
 }
 
@@ -189,6 +200,7 @@ export type Profile = {
 export type ProfilePatch = {
   buyer?: Partial<BuyerProfile>
   market?: Partial<MarketPreferences>
+  address?: Partial<AddressProfile>
 }
 
 export type OrderView = {
@@ -234,6 +246,8 @@ export type Block =
     }
   | { type: 'checkout'; checkout: CheckoutView }
   | { type: 'order'; order: OrderView }
+  | { type: 'stores'; stores: StoreCard[] }
+  | PaymentBlock
 
 export type ChatState = {
   cart_count: number
@@ -248,6 +262,44 @@ export type ChatReply = {
   suggestions: string[]
   state: ChatState
 }
+
+/**
+ * Where the checkout stands after the shopper went to the store's payment page
+ * (POST /api/checkout/status). UCP has no "payment failed" status: a declined
+ * payment leaves the checkout open, which reads as `pending` here.
+ */
+export type PaymentStatus = {
+  status: 'none' | 'pending' | 'processing' | 'completed' | 'canceled' | 'expired' | 'unknown'
+  store?: string
+  store_id?: string
+  currency?: string
+  total?: number
+  order_id?: string | null
+  order_url?: string | null
+}
+
+export type CheckoutStatusReply = ChatReply & { payment: PaymentStatus }
+
+/** An order the store confirmed in this session, kept for the cart popup. */
+export type PlacedOrder = {
+  store: string
+  order_id?: string | null
+  order_url?: string | null
+  currency: string
+  total: number
+  line_items: CheckoutView['line_items']
+  address: Record<string, string>
+  delivery?: string | null
+}
+
+/** POST /api/cart: the carts, plus the open checkout as the store has it and the orders placed. */
+export type CartReply = ChatReply & {
+  checkout: (CheckoutView & { store_id: string }) | null
+  orders: PlacedOrder[]
+}
+
+/** A block the frontend adds itself, never sent by the agent: the result of a store payment. */
+export type PaymentBlock = { type: 'payment'; payment: PaymentStatus }
 
 export type Message = {
   id: string
@@ -268,6 +320,16 @@ export type Health = {
     name?: string | null
   }
   stores?: StoreStatus[]
+}
+
+/** One store in the "which stores can you shop at" answer. */
+export type StoreCard = {
+  id: string
+  name: string
+  url: string
+  logo: string | null
+  categories: string[]
+  available: boolean
 }
 
 /** One store in the sidebar list. `category` is the main thing it sells. */
