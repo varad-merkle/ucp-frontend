@@ -45,7 +45,7 @@ type ChatContextValue = {
   suggestions: string[]
   state: ChatState
   sending: boolean
-  send: (text: string) => void
+  send: (text: string, image?: Blob) => void
   submitCheckoutDetails: (details: CheckoutDetails) => void
   startCheckout: (storeId: string, storeName: string) => void
   newChat: () => void
@@ -71,7 +71,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   const inFlight = useRef(false)
 
   /** One turn: show `text` as the shopper's message, then the reply from `request`. */
-  const runTurn = useCallback((text: string, request: () => Promise<ChatReply>) => {
+  const runTurn = useCallback((text: string, request: () => Promise<ChatReply>, image?: Blob) => {
     // One turn at a time: the agent's session state is not reentrant, and
     // overlapping turns would interleave cart mutations.
     if (inFlight.current) return
@@ -84,7 +84,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     const pendingId = `a${turn}`
     setMessages((current) => [
       ...current,
-      { id: `u${turn}`, role: 'user', text },
+      { id: `u${turn}`, role: 'user', text, image: image && URL.createObjectURL(image) },
       { id: pendingId, role: 'assistant', pending: true },
     ])
 
@@ -127,9 +127,10 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const send = useCallback(
-    (raw: string) => {
-      const text = raw.trim()
-      if (text) runTurn(text, () => api.chat(text, sessionId.current))
+    (raw: string, image?: Blob) => {
+      // An image with no words still needs a message for the agent to act on.
+      const text = raw.trim() || (image ? 'Find products like this image' : '')
+      if (text) runTurn(text, () => api.chat(text, sessionId.current, image), image)
     },
     [runTurn],
   )

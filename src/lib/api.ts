@@ -8,7 +8,6 @@ import type {
   Profile,
   ProfilePatch,
 } from './types'
-
 export class AgentError extends Error {}
 
 // ------------------------------------------------------------ login token
@@ -71,7 +70,9 @@ async function errorDetail(response: Response): Promise<string | null> {
 
 async function json<T>(path: string, init?: RequestInit): Promise<T> {
   const sentToken = token
-  const headers: Record<string, string> = { 'content-type': 'application/json' }
+  const headers: Record<string, string> = {}
+  // A FormData body sets its own multipart content type, boundary included.
+  if (!(init?.body instanceof FormData)) headers['content-type'] = 'application/json'
   if (sentToken) headers.authorization = `Bearer ${sentToken}`
 
   let response: Response
@@ -120,11 +121,23 @@ export const api = {
   /** Who the stored token belongs to; used on page load to restore the session. */
   me: () => json<{ username: string }>('/api/me'),
 
-  chat: (message: string, sessionId: string | null) =>
-    json<ChatReply>('/api/chat', {
-      method: 'POST',
-      body: JSON.stringify({ message, session_id: sessionId }),
-    }),
+  /**
+   * A chat turn. Text-only turns are JSON; a turn with an image is multipart, with the
+   * JPEG as the `image` file part so the backend reads raw bytes, not base64.
+   */
+  chat: (message: string, sessionId: string | null, image?: Blob) => {
+    if (!image) {
+      return json<ChatReply>('/api/chat', {
+        method: 'POST',
+        body: JSON.stringify({ message, session_id: sessionId }),
+      })
+    }
+    const form = new FormData()
+    form.append('message', message)
+    if (sessionId) form.append('session_id', sessionId)
+    form.append('image', image, 'photo.jpg')
+    return json<ChatReply>('/api/chat/image', { method: 'POST', body: form })
+  },
 
   /** The checkout card's delivery details form, saved in one update. */
   checkoutDetails: (sessionId: string, details: CheckoutDetails) =>

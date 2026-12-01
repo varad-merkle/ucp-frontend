@@ -252,8 +252,9 @@ export type ChatReply = {
 export type Message = {
   id: string
   role: 'user' | 'assistant'
-  /** User turns carry plain text; assistant turns carry blocks. */
+  /** User turns carry plain text (and an optional image data URL); assistant turns carry blocks. */
   text?: string
+  image?: string
   blocks?: Block[]
   pending?: boolean
   failed?: boolean
