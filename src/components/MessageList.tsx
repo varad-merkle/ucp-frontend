@@ -5,13 +5,15 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Markdown } from '../lib/markdown'
 import type { Block, Message } from '../lib/types'
 import { useChat } from '../state/ChatContext'
-import { CapabilitiesBlock } from './blocks/CapabilitiesBlock'
 import { CartBlock } from './blocks/CartBlock'
 import { CheckoutBlock } from './blocks/CheckoutBlock'
 import { OrderBlock } from './blocks/OrderBlock'
 import { ProductBlock } from './blocks/ProductBlock'
 import { ProductsBlock } from './blocks/ProductsBlock'
+import { StoresBlock } from './blocks/StoresBlock'
 import { IconChevron } from './icons'
+import { BrandLogo } from './BrandLogo'
+import { PaymentResult } from './PaymentStatus'
 
 function BlockView({ block }: { block: Block }) {
   switch (block.type) {
@@ -28,12 +30,14 @@ function BlockView({ block }: { block: Block }) {
         </div>
       )
     case 'products':
-      return <ProductsBlock products={block.products} />
+      return <ProductsBlock products={block.products} groups={block.groups} />
     case 'product':
       return <ProductBlock product={block.product} />
     case 'cart':
       return (
         <CartBlock
+          store={block.store}
+          storeId={block.store_id}
           lines={block.lines}
           subtotal={block.subtotal}
           currency={block.currency}
@@ -43,8 +47,10 @@ function BlockView({ block }: { block: Block }) {
       return <CheckoutBlock checkout={block.checkout} />
     case 'order':
       return <OrderBlock order={block.order} />
-    case 'capabilities':
-      return <CapabilitiesBlock {...block} />
+    case 'stores':
+      return <StoresBlock stores={block.stores} />
+    case 'payment':
+      return <PaymentResult payment={block.payment} />
     default:
       return null
   }
@@ -64,16 +70,17 @@ function MessageView({ message }: { message: Message }) {
   if (message.role === 'user') {
     return (
       <div className="turn user">
-        <div className="bubble">{message.text}</div>
+        <div className="bubble">
+          {message.image && <img className="bubble-image" src={message.image} alt="Searched image" />}
+          {message.text}
+        </div>
       </div>
     )
   }
 
   return (
     <div className="turn assistant">
-      <div className="avatar" aria-hidden>
-        UCP
-      </div>
+      <BrandLogo className="avatar assistant-logo" size={30} />
       <div className="turn-body">
         {message.pending ? (
           <Thinking />

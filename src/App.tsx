@@ -1,48 +1,42 @@
 import { useEffect, useState } from 'react'
 
+import { CartDrawer } from './components/CartDrawer'
 import { Composer } from './components/Composer'
 import { MessageList } from './components/MessageList'
-import { ProtocolInspector } from './components/ProtocolInspector'
+import { PaymentBanner } from './components/PaymentStatus'
+import { ProfileDrawer } from './components/ProfileDrawer'
 import { Sidebar } from './components/Sidebar'
 import { ThemeToggle } from './components/ThemeToggle'
-import { IconCart, IconPlus, IconTerminal } from './components/icons'
-import { formatAmount } from './lib/format'
+import { IconCart, IconLogout, IconPlus, IconUser } from './components/icons'
+import { api } from './lib/api'
+import { buyerName, formatAmount, initials } from './lib/format'
+import type { Profile } from './lib/types'
+import { useAuth } from './state/AuthContext'
 import { useChat } from './state/ChatContext'
 
 export default function App() {
-  const { exchangeTick, state, send, sending, newChat } = useChat()
-  const [inspectorOpen, setInspectorOpen] = useState(false)
-  const [exchangeCount, setExchangeCount] = useState(0)
+  const { state, newChat, setCartOpen } = useChat()
+  const { username, logout } = useAuth()
+  const [profileOpen, setProfileOpen] = useState(false)
+  const [profile, setProfile] = useState<Profile | null>(null)
 
-  // `/` toggles the protocol log, unless the composer has focus.
+  // Load the saved profile once so the header can greet the buyer by name.
   useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null
-      const typing =
-        target?.tagName === 'INPUT' ||
-        target?.tagName === 'TEXTAREA' ||
-        target?.isContentEditable
-      if (event.key === '/' && !typing) {
-        event.preventDefault()
-        setInspectorOpen((open) => !open)
-      }
-    }
-    document.addEventListener('keydown', onKeyDown)
-    return () => document.removeEventListener('keydown', onKeyDown)
+    api.profile().then(setProfile).catch(() => setProfile(null))
   }, [])
+
+  // Fall back to the login name until the buyer profile has a real name.
+  const name = buyerName(profile?.buyer) ?? username
 
   return (
     <div className="shell">
-      <Sidebar
-        onOpenInspector={() => setInspectorOpen(true)}
-        inspectorCount={exchangeCount}
-      />
+      <Sidebar profile={profile} onOpenProfile={() => setProfileOpen(true)} />
 
       <div className="main">
         <header className="topbar">
           <div className="topbar-title">
-            <h1>Shopping assistant</h1>
-            <span className="faint">Powered by the Universal Commerce Protocol</span>
+            <h1>Shopping Assistant</h1>
+            <span className="faint">Search, compare and check out across partner stores</span>
           </div>
           <div className="topbar-actions">
             {/* The sidebar is hidden on narrow screens, so New chat needs a
@@ -57,18 +51,9 @@ export default function App() {
             </button>
             <button
               type="button"
-              className="btn btn-ghost"
-              onClick={() => setInspectorOpen(true)}
-            >
-              <IconTerminal size={15} />
-              <span className="hide-sm">Protocol log</span>
-              {exchangeCount > 0 && <span className="badge mono">{exchangeCount}</span>}
-            </button>
-            <button
-              type="button"
-              className="btn"
-              disabled={sending}
-              onClick={() => send("What's in my cart?")}
+              className="btn cart-btn"
+              onClick={() => setCartOpen(true)}
+              aria-label={`Open cart, ${state.cart_count} item${state.cart_count === 1 ? '' : 's'}`}
             >
               <IconCart size={15} />
               {state.cart_count > 0 ? (
@@ -81,19 +66,41 @@ export default function App() {
               )}
             </button>
             <ThemeToggle />
+            <button
+              type="button"
+              className="btn btn-ghost profile-btn"
+              onClick={() => setProfileOpen(true)}
+              aria-label={name ? `Profile: ${name}` : 'Profile'}
+              title={name ?? 'Profile'}
+            >
+              <span className="avatar">{name ? initials(name) : <IconUser size={14} />}</span>
+              <span className="hide-sm truncate">{name ?? 'Profile'}</span>
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={() => void logout()}
+              aria-label="Sign out"
+              title={`Sign out${username ? ` (${username})` : ''}`}
+            >
+              <IconLogout size={15} />
+            </button>
           </div>
         </header>
 
         <MessageList />
 
+        <PaymentBanner />
+
         <Composer />
       </div>
 
-      <ProtocolInspector
-        open={inspectorOpen}
-        onClose={() => setInspectorOpen(false)}
-        tick={exchangeTick}
-        onCountChange={setExchangeCount}
+      <CartDrawer />
+
+      <ProfileDrawer
+        open={profileOpen}
+        onClose={() => setProfileOpen(false)}
+        onSaved={setProfile}
       />
     </div>
   )

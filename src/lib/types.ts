@@ -48,6 +48,13 @@ export type ProductCard = {
   option_name?: string
 }
 
+/** One of several things asked for at once, shown in its own column. */
+export type ProductGroup = {
+  title: string
+  stores: string[]
+  products: ProductCard[]
+}
+
 export type ProductOptionValue = {
   id?: string
   label: string
@@ -78,7 +85,7 @@ export type ProductDetail = ProductCard & {
 export type CartLine = {
   variant_id: string
   title: string
-  variant_label: string
+  variant_label?: string
   image?: string
   price: number
   quantity: number
@@ -92,6 +99,9 @@ export type UcpMessage = {
   type: 'error' | 'warning' | 'info'
   code?: string
   content: string
+  /** JSONPath of the field the message is about, e.g. "$.buyer.phone_number". */
+  path?: string | null
+  severity?: string | null
 }
 
 export type CheckoutView = {
@@ -126,6 +136,71 @@ export type CheckoutView = {
   instruments: { id: string; label: string; handler: string; selected: boolean }[]
   messages: UcpMessage[]
   links: { type: string; url: string; title?: string }[]
+  /** Details the shopper entered, to pre-fill the delivery details form. */
+  details: CheckoutDetails
+  /**
+   * The store's own checkout page (UCP continue_url), where payment and placing the order
+   * happen. Set by the backend once nothing fixable is left, for every store. Always https.
+   */
+  continue_url?: string | null
+  /** The store's name, e.g. "Pier 1". */
+  store?: string
+}
+
+/** The checkout card's delivery details form. Country is a two-letter ISO code. */
+export type CheckoutDetails = {
+  email: string
+  first_name: string
+  last_name: string
+  phone: string
+  street_address: string
+  city: string
+  region: string
+  postal_code: string
+  country: string
+}
+
+/** The persisted buyer profile (GET/PATCH /api/profile). Empty fields are null. */
+export type BuyerProfile = {
+  first_name: string | null
+  last_name: string | null
+  email: string | null
+  phone: string | null
+}
+
+/** Market and language preferences, sent to stores as UCP `context` hints. */
+export type MarketPreferences = {
+  country: string | null
+  preferred_currency: string | null
+  language: string | null
+  region: string | null
+  postal_code: string | null
+}
+
+/** The saved delivery address, used to pre-fill checkout. Country is a two-letter ISO code. */
+export type AddressProfile = {
+  street_address: string | null
+  city: string | null
+  region: string | null
+  postal_code: string | null
+  country: string | null
+}
+
+export type Profile = {
+  id: number
+  schema_version: number
+  buyer: BuyerProfile
+  market: MarketPreferences
+  /** Missing on backends without the saved-address feature. */
+  address?: AddressProfile
+  updated_at: string
+}
+
+/** Only the keys present are changed; an explicit null clears a field. */
+export type ProfilePatch = {
+  buyer?: Partial<BuyerProfile>
+  market?: Partial<MarketPreferences>
+  address?: Partial<AddressProfile>
 }
 
 export type OrderView = {
@@ -156,28 +231,23 @@ export type OrderView = {
   }[]
 }
 
-export type CapabilitiesView = {
-  version?: string
-  business?: {
-    name?: string
-    description?: string
-    currency?: string
-    categories?: string[]
-    product_count?: number
-  }
-  capabilities: { name: string; version: string; spec?: string }[]
-  payment_handlers: { name: string; id: string; version: string }[]
-}
-
 export type Block =
   | { type: 'text'; text: string }
   | { type: 'notice'; tone: 'error' | 'warning' | 'info'; text: string }
-  | { type: 'products'; products: ProductCard[] }
+  | { type: 'products'; products: ProductCard[]; groups?: ProductGroup[] }
   | { type: 'product'; product: ProductDetail }
-  | { type: 'cart'; currency: string; subtotal: number; lines: CartLine[] }
+  | {
+      type: 'cart'
+      store?: string | null
+      store_id?: string | null
+      currency: string
+      subtotal: number
+      lines: CartLine[]
+    }
   | { type: 'checkout'; checkout: CheckoutView }
   | { type: 'order'; order: OrderView }
-  | ({ type: 'capabilities' } & CapabilitiesView)
+  | { type: 'stores'; stores: StoreCard[] }
+  | PaymentBlock
 
 export type ChatState = {
   cart_count: number
@@ -193,11 +263,50 @@ export type ChatReply = {
   state: ChatState
 }
 
+/**
+ * Where the checkout stands after the shopper went to the store's payment page
+ * (POST /api/checkout/status). UCP has no "payment failed" status: a declined
+ * payment leaves the checkout open, which reads as `pending` here.
+ */
+export type PaymentStatus = {
+  status: 'none' | 'pending' | 'processing' | 'completed' | 'canceled' | 'expired' | 'unknown'
+  store?: string
+  store_id?: string
+  currency?: string
+  total?: number
+  order_id?: string | null
+  order_url?: string | null
+}
+
+export type CheckoutStatusReply = ChatReply & { payment: PaymentStatus }
+
+/** An order the store confirmed in this session, kept for the cart popup. */
+export type PlacedOrder = {
+  store: string
+  order_id?: string | null
+  order_url?: string | null
+  currency: string
+  total: number
+  line_items: CheckoutView['line_items']
+  address: Record<string, string>
+  delivery?: string | null
+}
+
+/** POST /api/cart: the carts, plus the open checkout as the store has it and the orders placed. */
+export type CartReply = ChatReply & {
+  checkout: (CheckoutView & { store_id: string }) | null
+  orders: PlacedOrder[]
+}
+
+/** A block the frontend adds itself, never sent by the agent: the result of a store payment. */
+export type PaymentBlock = { type: 'payment'; payment: PaymentStatus }
+
 export type Message = {
   id: string
   role: 'user' | 'assistant'
-  /** User turns carry plain text; assistant turns carry blocks. */
+  /** User turns carry plain text (and an optional image data URL); assistant turns carry blocks. */
   text?: string
+  image?: string
   blocks?: Block[]
   pending?: boolean
   failed?: boolean
@@ -211,20 +320,25 @@ export type Health = {
     latency_ms: number
     name?: string | null
   }
+  stores?: StoreStatus[]
 }
 
-/** Metadata about one UCP request/response pair, for the protocol log. */
-export type Exchange = {
+/** One store in the "which stores can you shop at" answer. */
+export type StoreCard = {
   id: string
-  capability: string
-  method: string
+  name: string
   url: string
-  started_at: string
-  status: number
-  ok: boolean
-  duration_ms: number
-  request_headers: Record<string, string>
-  request_body?: unknown
-  response_body?: unknown
-  error?: string
+  logo: string | null
+  categories: string[]
+  available: boolean
+}
+
+/** One store in the sidebar list. `category` is the main thing it sells. */
+export type StoreStatus = {
+  id: string
+  name: string
+  url: string
+  logo: string | null
+  category: string | null
+  online: boolean
 }
