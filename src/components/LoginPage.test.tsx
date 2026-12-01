@@ -39,6 +39,18 @@ describe('sign in', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Wrong username or password')
   })
 
+  it('shows the server’s wait message after too many failed attempts', async () => {
+    api.login.mockRejectedValueOnce(new AgentError('Too many failed sign-in attempts. Try again in 15 minutes.'))
+    const user = userEvent.setup()
+    renderPage()
+    await user.type(screen.getByLabelText('Username'), 'harry')
+    await user.type(screen.getByLabelText('Password'), 'nope')
+    await user.click(screen.getByRole('button', { name: 'Sign in' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Try again in 15 minutes.')
+    // The form is usable again, so the user can retry once the wait is over.
+    expect(screen.getByRole('button', { name: 'Sign in' })).toBeEnabled()
+  })
+
   it('shows a generic message for an unexpected failure and can reveal the password', async () => {
     api.login.mockRejectedValueOnce(new Error('boom'))
     const user = userEvent.setup()
@@ -75,6 +87,26 @@ describe('sign up', () => {
     expect(screen.getByText('3–32 letters, numbers, dots, dashes or underscores')).toBeInTheDocument()
     expect(screen.getByText('At least 8 characters')).toBeInTheDocument()
     expect(screen.getByText('Passwords don’t match')).toBeInTheDocument()
+    expect(api.signup).not.toHaveBeenCalled()
+  })
+
+  it('refuses names and passwords longer than the server accepts', async () => {
+    const user = await openSignUp()
+    const tooLongPassword = 'p'.repeat(1025)
+    await user.click(screen.getByLabelText('First name'))
+    await user.paste('A'.repeat(101))
+    await user.click(screen.getByLabelText('Last name'))
+    await user.paste('L'.repeat(101))
+    await user.type(screen.getByLabelText('Email'), 'ada@example.com')
+    await user.type(screen.getByLabelText('Username'), 'ada')
+    await user.click(screen.getByLabelText('Password'))
+    await user.paste(tooLongPassword)
+    await user.click(screen.getByLabelText('Confirm password'))
+    await user.paste(tooLongPassword)
+    await user.click(screen.getByRole('checkbox'))
+    await user.click(screen.getByRole('button', { name: 'Create account' }))
+    expect(screen.getAllByText('At most 100 characters')).toHaveLength(2)
+    expect(screen.getByText('At most 1024 characters')).toBeInTheDocument()
     expect(api.signup).not.toHaveBeenCalled()
   })
 

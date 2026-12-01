@@ -14,6 +14,9 @@ import { ThemeToggle } from './ThemeToggle'
 type Mode = 'signin' | 'signup'
 
 const USERNAME_RE = /^[A-Za-z0-9._-]{3,32}$/
+/** The backend refuses longer values (client.py), so say so before sending. */
+const MAX_NAME_LENGTH = 100
+const MAX_PASSWORD_LENGTH = 1024
 /** name@domain.tld with no spaces; plain checks, no regex backtracking (matches the backend). */
 function looksLikeEmail(value: string): boolean {
   if (value.length > 254 || /\s/.test(value) || value.split('@').length !== 2) return false
@@ -152,9 +155,12 @@ function SignUpForm({ onSwitch }: { onSwitch: () => void }) {
   const problems = useMemo(() => {
     const found: Partial<Record<keyof typeof form | 'agreed', string>> = {}
     if (!form.first_name.trim()) found.first_name = 'Enter your first name'
+    else if (form.first_name.trim().length > MAX_NAME_LENGTH) found.first_name = `At most ${MAX_NAME_LENGTH} characters`
+    if (form.last_name.trim().length > MAX_NAME_LENGTH) found.last_name = `At most ${MAX_NAME_LENGTH} characters`
     if (!looksLikeEmail(form.email.trim())) found.email = 'Enter a valid email address'
     if (!USERNAME_RE.test(form.username.trim())) found.username = '3–32 letters, numbers, dots, dashes or underscores'
     if (form.password.length < 8) found.password = 'At least 8 characters'
+    else if (form.password.length > MAX_PASSWORD_LENGTH) found.password = `At most ${MAX_PASSWORD_LENGTH} characters`
     if (form.confirm !== form.password) found.confirm = 'Passwords don’t match'
     if (!agreed) found.agreed = 'Accept the terms to continue'
     return found

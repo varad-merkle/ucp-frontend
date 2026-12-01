@@ -304,8 +304,9 @@ export type PaymentBlock = { type: 'payment'; payment: PaymentStatus }
 export type Message = {
   id: string
   role: 'user' | 'assistant'
-  /** User turns carry plain text; assistant turns carry blocks. */
+  /** User turns carry plain text (and an optional image data URL); assistant turns carry blocks. */
   text?: string
+  image?: string
   blocks?: Block[]
   pending?: boolean
   failed?: boolean
@@ -340,27 +341,4 @@ export type StoreStatus = {
   logo: string | null
   category: string | null
   online: boolean
-}
-
-/** GET /api/identity: identity linking (dev.ucp.common.identity_linking) for this user. */
-export type IdentityStatus = {
-  /** False until the server has IDENTITY_TOKEN_KEY and store credentials: hide everything. */
-  enabled: boolean
-  /** Shop accounts: one sign-in that links every store that trusts it. */
-  shop: { linked: boolean; account: string | null }
-  stores: IdentityStore[]
-}
-
-export type IdentityStore = {
-  id: string
-  name: string
-  /** The store offers identity linking. */
-  supported: boolean
-  /** The server has client credentials for it. */
-  configured: boolean
-  linked: boolean
-  /** 'chained' = linked through Shop accounts, 'oauth' = signed in to the store directly. */
-  via: 'chained' | 'oauth' | null
-  /** Why linking through Shop accounts failed; signing in to the store directly may still work. */
-  error: string | null
 }

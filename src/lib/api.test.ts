@@ -63,6 +63,33 @@ describe('login token', () => {
     expect(hasToken()).toBe(true)
   })
 
+  it('accepts the 201 the server answers a new account with', async () => {
+    const { api, hasToken } = await load()
+    answer = () => ok({ token: 't-new', username: 'ada' }, 201)
+    expect(await api.signup({ username: 'ada', password: 'long-enough' })).toBe('ada')
+    expect(sessionStorage.getItem('ucp-token')).toBe('t-new')
+    expect(hasToken()).toBe(true)
+  })
+
+  it('passes on the wait message when sign-in is rate limited, without a token', async () => {
+    const { api, hasToken, AgentError } = await load()
+    const detail = 'Too many failed sign-in attempts. Try again in 15 minutes.'
+    answer = () => ok({ detail }, 429)
+    await expect(api.login('harry', 'pw')).rejects.toEqual(new AgentError(detail))
+    expect(hasToken()).toBe(false)
+  })
+
+  it.each([
+    [409, 'That username is already taken'],
+    [422, 'email: invalid format'],
+    [429, 'Too many sign-ups right now. Try again in 42 minutes.'],
+  ])('shows why sign-up failed (%i) and stays logged out', async (status, detail) => {
+    const { api, hasToken, AgentError } = await load()
+    answer = () => ok({ detail }, status)
+    await expect(api.signup({ username: 'ada', password: 'long-enough' })).rejects.toEqual(new AgentError(detail))
+    expect(hasToken()).toBe(false)
+  })
+
   it('goes back to the login screen when the server no longer knows the token', async () => {
     sessionStorage.setItem('ucp-token', 'expired')
     const { api, setUnauthorizedHandler, AgentError } = await load()
@@ -86,6 +113,40 @@ describe('login token', () => {
 })
 
 describe('requests', () => {
+  it('uploads a chat turn with an image as multipart form data, token included', async () => {
+    sessionStorage.setItem('ucp-token', 't-7')
+    const { api } = await load()
+    const image = new Blob(['jpeg-bytes'], { type: 'image/jpeg' })
+    await api.chat('like this', 's1', image)
+
+    expect(calls[0].url).toBe('/api/chat/image')
+    expect(calls[0].init.method).toBe('POST')
+    const headers = calls[0].init.headers as Record<string, string>
+    // The browser sets the multipart content type with its boundary; a JSON one would break it.
+    expect(headers['content-type']).toBeUndefined()
+    expect(headers.authorization).toBe('Bearer t-7')
+    const form = calls[0].init.body as FormData
+    expect(form.get('message')).toBe('like this')
+    expect(form.get('session_id')).toBe('s1')
+    const file = form.get('image') as File
+    expect(file.name).toBe('photo.jpg')
+    expect(file.size).toBe(image.size)
+  })
+
+  it('leaves the session out of an image turn that starts a new chat', async () => {
+    const { api } = await load()
+    await api.chat('like this', null, new Blob(['x'], { type: 'image/jpeg' }))
+    expect((calls[0].init.body as FormData).has('session_id')).toBe(false)
+  })
+
+  it('keeps a text-only chat turn as JSON', async () => {
+    const { api } = await load()
+    await api.chat('hi', 's1')
+    expect(calls[0].url).toBe('/api/chat')
+    expect((calls[0].init.headers as Record<string, string>)['content-type']).toBe('application/json')
+    expect(body()).toEqual({ message: 'hi', session_id: 's1' })
+  })
+
   it('sends each endpoint its path, method and body', async () => {
     const { api } = await load()
     answer = () => ok({})
@@ -98,8 +159,6 @@ describe('requests', () => {
     await api.checkoutStatus('s1')
     await api.updateProfile({ buyer: { first_name: 'H' } })
     await api.health()
-    await api.identity()
-    await api.unlinkIdentity('pier 1')
 
     expect(calls.map((c) => `${c.init.method ?? 'GET'} ${c.url}`)).toEqual([
       'POST /api/chat',
@@ -111,23 +170,11 @@ describe('requests', () => {
       'POST /api/checkout/status',
       'PATCH /api/profile',
       'GET /api/health',
-      'GET /api/identity',
-      'DELETE /api/identity/pier%201',
     ])
     expect(body(0)).toEqual({ message: 'hi', session_id: null })
     expect(body(1)).toEqual({ session_id: 's1', details: { email: 'a@b.co' }, save_to_profile: true })
     expect(body(4)).toEqual({ session_id: 's1', variant_id: 'v1', quantity: 0 })
     expect(body(6)).toEqual({ session_id: 's1' })
-  })
-
-  it('sends the browser to the store sign-in page to link an account', async () => {
-    const { api } = await load()
-    const assign = vi.fn()
-    vi.stubGlobal('location', { ...window.location, assign })
-    answer = () => ok({ authorize_url: 'https://store.test/authorize' })
-    await api.linkIdentity('shop')
-    expect(body()).toEqual({ target: 'shop' })
-    expect(assign).toHaveBeenCalledWith('https://store.test/authorize')
   })
 
   it('turns failures into readable errors', async () => {

@@ -8,7 +8,6 @@ import type { Health, Profile, StoreStatus } from '../lib/types'
 import { BrandLogo } from './BrandLogo'
 import { useChat } from '../state/ChatContext'
 import { IconPlus, IconRefresh, IconUser } from './icons'
-import { IdentityPanel } from './IdentityPanel'
 
 const STARTERS = [
   'Sectional sofas under $1,500',
@@ -100,8 +99,6 @@ export function Sidebar({
             <span className="truncate">{profile?.buyer.email ?? 'Add your name and email'}</span>
           </span>
         </button>
-
-        <IdentityPanel />
 
         {state.cart_count > 0 && (
           <button type="button" className="conn cart-pill" onClick={() => setCartOpen(true)}>

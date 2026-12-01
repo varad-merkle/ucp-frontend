@@ -70,7 +70,7 @@ type ChatContextValue = {
   suggestions: string[]
   state: ChatState
   sending: boolean
-  send: (text: string) => void
+  send: (text: string, image?: Blob) => void
   submitCheckoutDetails: (details: CheckoutDetails, saveToProfile?: boolean) => void
   startCheckout: (storeId: string, storeName: string) => void
   /** Cancel the open checkout at the store (and stop waiting for its payment). */
@@ -111,9 +111,19 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   const sessionId = useRef<string | null>(null)
   const counter = useRef(0)
   const inFlight = useRef(false)
+  /** Object URLs of images shown in the shopper's bubbles; released when the chat is cleared. */
+  const imageUrls = useRef<string[]>([])
+
+  const releaseImages = useCallback(() => {
+    imageUrls.current.forEach((url) => URL.revokeObjectURL(url))
+    imageUrls.current = []
+  }, [])
+
+  // Signing out unmounts the chat: release its images then too.
+  useEffect(() => releaseImages, [releaseImages])
 
   /** One turn: show `text` as the shopper's message, then the reply from `request`. */
-  const runTurn = useCallback((text: string, request: () => Promise<ChatReply>) => {
+  const runTurn = useCallback((text: string, request: () => Promise<ChatReply>, image?: Blob) => {
     // One turn at a time: the agent's session state is not reentrant, and
     // overlapping turns would interleave cart mutations.
     if (inFlight.current) return
@@ -124,9 +134,11 @@ export function ChatProvider({ children }: { children: ReactNode }) {
 
     const turn = ++counter.current
     const pendingId = `a${turn}`
+    const imageUrl = image ? URL.createObjectURL(image) : undefined
+    if (imageUrl) imageUrls.current.push(imageUrl)
     setMessages((current) => [
       ...current,
-      { id: `u${turn}`, role: 'user', text },
+      { id: `u${turn}`, role: 'user', text, image: imageUrl },
       { id: pendingId, role: 'assistant', pending: true },
     ])
 
@@ -169,9 +181,12 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const send = useCallback(
-    (raw: string) => {
-      const text = raw.trim()
-      if (text) runTurn(text, () => api.chat(text, sessionId.current))
+    (raw: string, image?: Blob) => {
+      // An image with no words still needs a message for the agent to act on.
+      const text = raw.trim() || (image ? 'Find products like this image' : '')
+      if (!text) return
+      // Text-only turns call the API exactly as before; only a turn with an image passes it on.
+      runTurn(text, () => (image ? api.chat(text, sessionId.current, image) : api.chat(text, sessionId.current)), image)
     },
     [runTurn],
   )
@@ -202,11 +217,12 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   const newChat = useCallback(() => {
     sessionId.current = null
     counter.current = 0
+    releaseImages()
     setMessages([WELCOME])
     setSuggestions(OPENING_SUGGESTIONS)
     setState(EMPTY_STATE)
     setAwaitingPayment(null)
-  }, [])
+  }, [releaseImages])
 
   const getSessionId = useCallback(() => sessionId.current, [])
 

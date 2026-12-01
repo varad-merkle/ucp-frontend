@@ -5,7 +5,7 @@
 
 import { vi } from 'vitest'
 
-import type { CheckoutStatusReply, IdentityStatus, ProfilePatch } from '../lib/types'
+import type { CheckoutStatusReply, ProfilePatch } from '../lib/types'
 import { PROFILE, cartReply, reply } from './fixtures'
 
 export class AgentError extends Error {}
@@ -34,9 +34,4 @@ export const api = {
     merchant: { reachable: true, status: 200, latency_ms: 10, name: '4 of 4 stores online' },
     stores: [{ id: 'pier1', name: 'Pier 1', url: 'https://pier1.test', logo: null, category: 'home decoration', online: true }],
   })),
-  identity: vi.fn(async (): Promise<IdentityStatus> => ({ enabled: false, shop: { linked: false, account: null }, stores: [] })),
-  linkIdentity: vi.fn(async () => {}),
-  unlinkIdentity: vi.fn(
-    async (_target: string): Promise<IdentityStatus> => ({ enabled: false, shop: { linked: false, account: null }, stores: [] }),
-  ),
 }

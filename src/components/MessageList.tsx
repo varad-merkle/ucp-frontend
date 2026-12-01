@@ -70,7 +70,10 @@ function MessageView({ message }: { message: Message }) {
   if (message.role === 'user') {
     return (
       <div className="turn user">
-        <div className="bubble">{message.text}</div>
+        <div className="bubble">
+          {message.image && <img className="bubble-image" src={message.image} alt="Searched image" />}
+          {message.text}
+        </div>
       </div>
     )
   }

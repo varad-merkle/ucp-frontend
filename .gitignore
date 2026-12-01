@@ -33,3 +33,6 @@ coverage/
 # TypeScript incremental build info, Vercel CLI link
 *.tsbuildinfo
 .vercel/
+
+# Generated quality reports
+reports/
