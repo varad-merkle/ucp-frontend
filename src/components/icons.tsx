@@ -83,6 +83,19 @@ export const IconSend = ({ size = 16 }: IconProps) => (
   </svg>
 )
 
+export const IconMic = ({ size = 16 }: IconProps) => (
+  <svg {...base(size)}>
+    <rect x="9" y="2" width="6" height="12" rx="3" />
+    <path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3" />
+  </svg>
+)
+
+export const IconPaperclip = ({ size = 16 }: IconProps) => (
+  <svg {...base(size)}>
+    <path d="M21.4 11.05l-9.2 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48" />
+  </svg>
+)
+
 export const IconSun = ({ size = 16 }: IconProps) => (
   <svg {...base(size)}>
     <circle cx="12" cy="12" r="4" />
