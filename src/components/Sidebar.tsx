@@ -5,9 +5,9 @@ import { useCallback, useEffect, useState } from 'react'
 import { api } from '../lib/api'
 import { buyerName, formatAmount, initials } from '../lib/format'
 import type { Health, Profile, StoreStatus } from '../lib/types'
+import { BrandLogo } from './BrandLogo'
 import { useChat } from '../state/ChatContext'
 import { IconPlus, IconRefresh, IconUser } from './icons'
-import { IdentityPanel } from './IdentityPanel'
 
 const STARTERS = [
   'Sectional sofas under $1,500',
@@ -39,7 +39,7 @@ export function Sidebar({
   profile: Profile | null
   onOpenProfile: () => void
 }) {
-  const { send, newChat, state, sending } = useChat()
+  const { send, newChat, state, sending, setCartOpen } = useChat()
   const [health, setHealth] = useState<Health | null>(null)
   const [checking, setChecking] = useState(false)
 
@@ -64,7 +64,7 @@ export function Sidebar({
   return (
     <aside className="sidebar">
       <div className="brand">
-        <div className="brand-mark">SA</div>
+        <BrandLogo className="brand-mark" />
         <div className="brand-text">
           <strong>Shopping Assistant</strong>
           <span>Powered by UCP</span>
@@ -100,15 +100,13 @@ export function Sidebar({
           </span>
         </button>
 
-        <IdentityPanel />
-
         {state.cart_count > 0 && (
-          <div className="conn cart-pill">
+          <button type="button" className="conn cart-pill" onClick={() => setCartOpen(true)}>
             <span>
               {state.cart_count} item{state.cart_count === 1 ? '' : 's'} in cart
             </span>
             <strong>{formatAmount(state.cart_subtotal)}</strong>
-          </div>
+          </button>
         )}
 
         <div className="conn">

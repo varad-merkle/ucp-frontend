@@ -10,10 +10,13 @@ import {
   type KeyboardEvent,
 } from 'react'
 
-import { readImage } from '../lib/image'
+import { ImageTooLargeError, readImage } from '../lib/image'
 import { useSpeechInput } from '../lib/speech'
 import { useChat } from '../state/ChatContext'
 import { IconClose, IconMic, IconPaperclip, IconSend } from './icons'
+
+/** The backend refuses longer messages (client.py MAX_MESSAGE_LENGTH). */
+const MAX_MESSAGE_LENGTH = 2000
 
 export function Composer() {
   const { send, sending, suggestions } = useChat()
@@ -31,13 +34,17 @@ export function Composer() {
     if (preview) URL.revokeObjectURL(preview)
   }, [preview])
 
-  const voice = useSpeechInput((transcript) => setDraft(voiceBase.current + transcript))
+  // Speech is added after what was typed, within the same length limit as typing.
+  const voice = useSpeechInput((transcript) =>
+    setDraft((voiceBase.current + transcript).slice(0, MAX_MESSAGE_LENGTH)),
+  )
 
   const toggleVoice = () => {
     if (voice.listening) {
       voice.stop()
       return
     }
+    setAttachError(null)
     voiceBase.current = draft.trim() ? `${draft.trimEnd()} ` : ''
     voice.start()
   }
@@ -46,13 +53,22 @@ export function Composer() {
     const file = event.target.files?.[0]
     event.target.value = '' // let the same file be picked again later
     if (!file) return
+    voice.clearError()
     try {
       setImage(await readImage(file))
       setAttachError(null)
-    } catch {
-      setAttachError("That image couldn't be read. Try a JPEG or PNG.")
+    } catch (err) {
+      setAttachError(err instanceof ImageTooLargeError ? err.message : "That image couldn't be read. Try a JPEG or PNG.")
     }
   }
+
+  const removeImage = () => {
+    setImage(null)
+    setAttachError(null)
+  }
+
+  // One message at a time: a problem with the image, or why voice input stopped.
+  const problem = attachError ?? voice.error
 
   // Grow the box with the text instead of scrolling a one-line field.
   useEffect(() => {
@@ -75,6 +91,8 @@ export function Composer() {
     send(draft, image ?? undefined)
     setDraft('')
     setImage(null)
+    setAttachError(null)
+    voice.clearError()
   }
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -104,13 +122,18 @@ export function Composer() {
       {image && (
         <div className="attach-chip">
           <img src={preview ?? undefined} alt="Attached image" />
-          <button type="button" onClick={() => setImage(null)} aria-label="Remove image">
+          <button type="button" onClick={removeImage} aria-label="Remove image">
             <IconClose size={12} />
           </button>
         </div>
       )}
 
-      {attachError && <p className="composer-error" role="alert">{attachError}</p>}
+      {problem && <p className="composer-error" role="alert">{problem}</p>}
+      {voice.listening && (
+        <p className="composer-listening" role="status">
+          Listening… tap the mic again when you’ve finished
+        </p>
+      )}
 
       <form className="composer" onSubmit={submit}>
         <textarea
@@ -122,6 +145,7 @@ export function Composer() {
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={onKeyDown}
           disabled={sending}
+          maxLength={MAX_MESSAGE_LENGTH}
           aria-label="Message"
         />
         <button

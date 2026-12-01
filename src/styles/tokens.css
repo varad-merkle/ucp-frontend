@@ -33,6 +33,7 @@
   --warning: #f5b544;
   --warning-soft: rgba(245, 181, 68, 0.13);
   --danger: #ff6b7a;
+  --danger-hover: #e8505f;
   --danger-soft: rgba(255, 107, 122, 0.13);
 
   /* Code / JSON panels */
@@ -115,6 +116,7 @@
   --warning: #b87a0b;
   --warning-soft: rgba(184, 122, 11, 0.12);
   --danger: #d6344a;
+  --danger-hover: #b0263a;
   --danger-soft: rgba(214, 52, 74, 0.1);
 
   --code-bg: #f3f4f8;

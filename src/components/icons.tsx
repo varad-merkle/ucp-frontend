@@ -115,3 +115,80 @@ export const IconUser = ({ size = 16 }: IconProps) => (
     <path d="M4.5 20a7.5 7.5 0 0 1 15 0" />
   </svg>
 )
+
+export const IconBag = ({ size = 16 }: IconProps) => (
+  <svg {...base(size)}>
+    <path d="M5 8h14l-1 12H6L5 8z" />
+    <path d="M9 8V6a3 3 0 0 1 6 0v2" />
+  </svg>
+)
+
+export const IconLock = ({ size = 16 }: IconProps) => (
+  <svg {...base(size)}>
+    <rect x="5" y="11" width="14" height="9" rx="2" />
+    <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+  </svg>
+)
+
+export const IconShield = ({ size = 16 }: IconProps) => (
+  <svg {...base(size)}>
+    <path d="M12 3 5 6v5c0 4.5 3 8.3 7 10 4-1.7 7-5.5 7-10V6l-7-3z" />
+    <path d="m9 12 2 2 4-4" />
+  </svg>
+)
+
+export const IconTruck = ({ size = 16 }: IconProps) => (
+  <svg {...base(size)}>
+    <path d="M3 6h11v10H3zM14 10h4l3 3v3h-7" />
+    <circle cx="7" cy="18" r="1.6" />
+    <circle cx="17" cy="18" r="1.6" />
+  </svg>
+)
+
+export const IconAlert = ({ size = 16 }: IconProps) => (
+  <svg {...base(size)}>
+    <path d="M12 4 2.5 20h19L12 4z" />
+    <path d="M12 10v4M12 17h.01" />
+  </svg>
+)
+
+export const IconClock = ({ size = 16 }: IconProps) => (
+  <svg {...base(size)}>
+    <circle cx="12" cy="12" r="8.5" />
+    <path d="M12 7.5V12l3 2" />
+  </svg>
+)
+
+export const IconEye = ({ size = 16 }: IconProps) => (
+  <svg {...base(size)}>
+    <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" />
+    <circle cx="12" cy="12" r="3" />
+  </svg>
+)
+
+export const IconEyeOff = ({ size = 16 }: IconProps) => (
+  <svg {...base(size)}>
+    <path d="M4 4l16 16M10.6 6A9.6 9.6 0 0 1 12 5.5C18 5.5 21.5 12 21.5 12a17 17 0 0 1-3 3.7M6.6 7.6A16.6 16.6 0 0 0 2.5 12S6 18.5 12 18.5a9 9 0 0 0 4-.9" />
+    <path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" />
+  </svg>
+)
+
+export const IconMapPin = ({ size = 16 }: IconProps) => (
+  <svg {...base(size)}>
+    <path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z" />
+    <circle cx="12" cy="9.5" r="2.5" />
+  </svg>
+)
+
+export const IconGlobe = ({ size = 16 }: IconProps) => (
+  <svg {...base(size)}>
+    <circle cx="12" cy="12" r="8.5" />
+    <path d="M3.5 12h17M12 3.5c2.5 2.6 3.5 5.5 3.5 8.5s-1 5.9-3.5 8.5c-2.5-2.6-3.5-5.5-3.5-8.5s1-5.9 3.5-8.5z" />
+  </svg>
+)
+
+export const IconSparkle = ({ size = 16 }: IconProps) => (
+  <svg {...base(size)}>
+    <path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6" />
+  </svg>
+)

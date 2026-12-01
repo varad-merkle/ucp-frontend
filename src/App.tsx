@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 
+import { CartDrawer } from './components/CartDrawer'
 import { Composer } from './components/Composer'
 import { MessageList } from './components/MessageList'
+import { PaymentBanner } from './components/PaymentStatus'
 import { ProfileDrawer } from './components/ProfileDrawer'
 import { Sidebar } from './components/Sidebar'
 import { ThemeToggle } from './components/ThemeToggle'
@@ -13,7 +15,7 @@ import { useAuth } from './state/AuthContext'
 import { useChat } from './state/ChatContext'
 
 export default function App() {
-  const { state, send, sending, newChat } = useChat()
+  const { state, newChat, setCartOpen } = useChat()
   const { username, logout } = useAuth()
   const [profileOpen, setProfileOpen] = useState(false)
   const [profile, setProfile] = useState<Profile | null>(null)
@@ -49,9 +51,9 @@ export default function App() {
             </button>
             <button
               type="button"
-              className="btn"
-              disabled={sending}
-              onClick={() => send("What's in my cart?")}
+              className="btn cart-btn"
+              onClick={() => setCartOpen(true)}
+              aria-label={`Open cart, ${state.cart_count} item${state.cart_count === 1 ? '' : 's'}`}
             >
               <IconCart size={15} />
               {state.cart_count > 0 ? (
@@ -88,8 +90,12 @@ export default function App() {
 
         <MessageList />
 
+        <PaymentBanner />
+
         <Composer />
       </div>
+
+      <CartDrawer />
 
       <ProfileDrawer
         open={profileOpen}

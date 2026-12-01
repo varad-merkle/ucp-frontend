@@ -6,8 +6,18 @@
 
 const MAX_SIDE = 1600
 const JPEG_QUALITY = 0.85
+/** Larger files are refused before decoding: a huge image can freeze or crash the tab. */
+export const MAX_IMAGE_FILE_MB = 25
+
+/** The picked file is too large to read; its message is shown to the shopper as it is. */
+export class ImageTooLargeError extends Error {
+  constructor() {
+    super(`That image is too large. Use one under ${MAX_IMAGE_FILE_MB} MB.`)
+  }
+}
 
 export async function readImage(file: File): Promise<Blob> {
+  if (file.size > MAX_IMAGE_FILE_MB * 1024 * 1024) throw new ImageTooLargeError()
   const bitmap = await createImageBitmap(file)
   const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height))
 

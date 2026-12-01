@@ -19,10 +19,19 @@ import { api, hasToken, setUnauthorizedHandler } from '../lib/api'
 
 type AuthStatus = 'checking' | 'signed-out' | 'signed-in'
 
+export type SignupDetails = {
+  username: string
+  password: string
+  first_name?: string
+  last_name?: string
+  email?: string
+}
+
 type AuthContextValue = {
   status: AuthStatus
   username: string | null
   login: (username: string, password: string) => Promise<void>
+  signup: (details: SignupDetails) => Promise<void>
   logout: () => Promise<void>
 }
 
@@ -53,6 +62,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setStatus('signed-in')
   }, [])
 
+  const signup = useCallback(async (details: SignupDetails) => {
+    const who = await api.signup(details)
+    setUsername(who)
+    setStatus('signed-in')
+  }, [])
+
   const logout = useCallback(async () => {
     await api.logout()
     setUsername(null)
@@ -60,8 +75,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const value = useMemo(
-    () => ({ status, username, login, logout }),
-    [status, username, login, logout],
+    () => ({ status, username, login, signup, logout }),
+    [status, username, login, signup, logout],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

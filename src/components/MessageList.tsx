@@ -10,7 +10,10 @@ import { CheckoutBlock } from './blocks/CheckoutBlock'
 import { OrderBlock } from './blocks/OrderBlock'
 import { ProductBlock } from './blocks/ProductBlock'
 import { ProductsBlock } from './blocks/ProductsBlock'
+import { StoresBlock } from './blocks/StoresBlock'
 import { IconChevron } from './icons'
+import { BrandLogo } from './BrandLogo'
+import { PaymentResult } from './PaymentStatus'
 
 function BlockView({ block }: { block: Block }) {
   switch (block.type) {
@@ -44,6 +47,10 @@ function BlockView({ block }: { block: Block }) {
       return <CheckoutBlock checkout={block.checkout} />
     case 'order':
       return <OrderBlock order={block.order} />
+    case 'stores':
+      return <StoresBlock stores={block.stores} />
+    case 'payment':
+      return <PaymentResult payment={block.payment} />
     default:
       return null
   }
@@ -73,9 +80,7 @@ function MessageView({ message }: { message: Message }) {
 
   return (
     <div className="turn assistant">
-      <div className="avatar" aria-hidden>
-        UCP
-      </div>
+      <BrandLogo className="avatar assistant-logo" size={30} />
       <div className="turn-body">
         {message.pending ? (
           <Thinking />
