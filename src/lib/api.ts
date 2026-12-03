@@ -4,6 +4,7 @@ import type {
   CartReply,
   ChatReply,
   CheckoutDetails,
+  CheckoutStatusReply,
   DetectedLocation,
   Health,
   Profile,

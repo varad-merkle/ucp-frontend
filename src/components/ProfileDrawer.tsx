@@ -12,7 +12,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type
 
 import { api } from '../lib/api'
 import { buyerName, initials } from '../lib/format'
-import type { AddressProfile, Profile, ProfilePatch, BuyerProfile, DetectedLocation, MarketPreferences } from '../lib/types'
+import type { AddressProfile, Profile, ProfilePatch, DetectedLocation, MarketPreferences } from '../lib/types'
 import { useAuth } from '../state/AuthContext'
 import { Drawer } from './Drawer'
 import { IconCheck, IconGlobe, IconMapPin, IconUser } from './icons'
@@ -115,11 +115,6 @@ function toPatch(values: Values, hasAddress: boolean): ProfilePatch {
   // A backend without the saved-address feature rejects an `address` section.
   if (!hasAddress) delete patch.address
   return patch
-}
-
-/** The options, plus the saved value when it is not one of them, so it is never lost. */
-function withCurrent(options: [string, string][], current: string): [string, string][] {
-  return current && !options.some(([code]) => code === current) ? [[current, current], ...options] : options
 }
 
 function Card({ icon, title, hint, children }: { icon: ReactNode; title: string; hint: string; children: ReactNode }) {
