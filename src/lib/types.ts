@@ -168,6 +168,15 @@ export type BuyerProfile = {
   phone: string | null
 }
 
+/** The persisted default shipping address. Empty fields are null. */
+export type AddressProfile = {
+  street_address: string | null
+  city: string | null
+  region: string | null
+  postal_code: string | null
+  country: string | null
+}
+
 /** Market and language preferences, sent to stores as UCP `context` hints. */
 export type MarketPreferences = {
   country: string | null
@@ -177,13 +186,13 @@ export type MarketPreferences = {
   postal_code: string | null
 }
 
-/** The saved delivery address, used to pre-fill checkout. Country is a two-letter ISO code. */
-export type AddressProfile = {
-  street_address: string | null
-  city: string | null
-  region: string | null
-  postal_code: string | null
-  country: string | null
+export type DetectedLocation = {
+  city: string
+  country: string
+  preferred_currency: string
+  language: string
+  region: string
+  postal_code: string
 }
 
 export type Profile = {

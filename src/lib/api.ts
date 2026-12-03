@@ -4,7 +4,7 @@ import type {
   CartReply,
   ChatReply,
   CheckoutDetails,
-  CheckoutStatusReply,
+  DetectedLocation,
   Health,
   Profile,
   ProfilePatch,
@@ -203,6 +203,9 @@ export const api = {
 
   /** The saved buyer profile and market preferences. */
   profile: () => json<Profile>('/api/profile'),
+
+  /** Ask the backend to detect the request IP from its trusted hosting proxy. */
+  detectLocation: () => json<DetectedLocation>('/api/auto-detect-location'),
 
   /** Partial update; returns the whole profile as the server now has it. */
   updateProfile: (patch: ProfilePatch) =>
