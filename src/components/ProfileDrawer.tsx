@@ -8,11 +8,11 @@
  * of them to keep in step. A store may still answer in its own currency or market.
  */
 
-import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 
 import { api } from '../lib/api'
 import { buyerName, initials } from '../lib/format'
-import type { AddressProfile, Profile, ProfilePatch } from '../lib/types'
+import type { AddressProfile, Profile, ProfilePatch, DetectedLocation, MarketPreferences } from '../lib/types'
 import { useAuth } from '../state/AuthContext'
 import { Drawer } from './Drawer'
 import { IconCheck, IconGlobe, IconMapPin, IconUser } from './icons'
@@ -33,53 +33,6 @@ type Values = {
 
 type Name = keyof Values
 
-const COUNTRIES: [string, string][] = [
-  ['US', 'United States'],
-  ['CA', 'Canada'],
-  ['GB', 'United Kingdom'],
-  ['IN', 'India'],
-  ['AU', 'Australia'],
-  ['DE', 'Germany'],
-  ['FR', 'France'],
-  ['ES', 'Spain'],
-  ['IT', 'Italy'],
-  ['NL', 'Netherlands'],
-  ['IE', 'Ireland'],
-  ['AE', 'United Arab Emirates'],
-  ['SG', 'Singapore'],
-  ['JP', 'Japan'],
-  ['MX', 'Mexico'],
-  ['BR', 'Brazil'],
-  ['NZ', 'New Zealand'],
-  ['ZA', 'South Africa'],
-]
-
-const CURRENCIES: [string, string][] = [
-  ['USD', 'US Dollar (USD)'],
-  ['CAD', 'Canadian Dollar (CAD)'],
-  ['GBP', 'British Pound (GBP)'],
-  ['EUR', 'Euro (EUR)'],
-  ['INR', 'Indian Rupee (INR)'],
-  ['AUD', 'Australian Dollar (AUD)'],
-  ['AED', 'UAE Dirham (AED)'],
-  ['SGD', 'Singapore Dollar (SGD)'],
-  ['JPY', 'Japanese Yen (JPY)'],
-  ['MXN', 'Mexican Peso (MXN)'],
-]
-
-const LANGUAGES: [string, string][] = [
-  ['en', 'English'],
-  ['en-US', 'English (United States)'],
-  ['en-GB', 'English (United Kingdom)'],
-  ['en-IN', 'English (India)'],
-  ['fr', 'French'],
-  ['fr-CA', 'French (Canada)'],
-  ['es', 'Spanish'],
-  ['de', 'German'],
-  ['hi', 'Hindi'],
-  ['ja', 'Japanese'],
-]
-
 const EMPTY: Values = {
   first_name: '',
   last_name: '',
@@ -96,6 +49,25 @@ const EMPTY: Values = {
 
 /** Backends without the saved-address feature return no `address` section. */
 const NO_ADDRESS: AddressProfile = { street_address: null, city: null, region: null, postal_code: null, country: null }
+
+const DETECTED_FIELDS: { key: Name; detected: keyof DetectedLocation }[] = [
+  { key: 'city', detected: 'city' },
+  { key: 'country', detected: 'country' },
+  { key: 'region', detected: 'region' },
+  { key: 'postal_code', detected: 'postal_code' },
+  { key: 'preferred_currency', detected: 'preferred_currency' },
+  { key: 'language', detected: 'language' },
+]
+
+const LOCATION_FIELDS: (keyof MarketPreferences)[] = ['country', 'region', 'postal_code']
+
+function locationDiffers(saved: MarketPreferences, detected: DetectedLocation) {
+  return LOCATION_FIELDS.some((field) => {
+    const savedValue = saved[field]?.trim()
+    const detectedValue = detected[field]?.trim()
+    return Boolean(savedValue && detectedValue && savedValue.toUpperCase() !== detectedValue.toUpperCase())
+  })
+}
 
 function toValues(profile: Profile): Values {
   const { buyer, market } = profile
@@ -145,11 +117,6 @@ function toPatch(values: Values, hasAddress: boolean): ProfilePatch {
   return patch
 }
 
-/** The options, plus the saved value when it is not one of them, so it is never lost. */
-function withCurrent(options: [string, string][], current: string): [string, string][] {
-  return current && !options.some(([code]) => code === current) ? [[current, current], ...options] : options
-}
-
 function Card({ icon, title, hint, children }: { icon: ReactNode; title: string; hint: string; children: ReactNode }) {
   return (
     <section className="pf-card">
@@ -181,15 +148,40 @@ export function ProfileDrawer({
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
+  const [locationPrompt, setLocationPrompt] = useState<DetectedLocation | null>(null)
+  const [locationNotice, setLocationNotice] = useState<string | null>(null)
+  const manuallyEdited = useRef(new Set<Name>())
 
   const load = useCallback(async () => {
     setLoading(true)
     setError(null)
     setSaved(false)
+    setLocationPrompt(null)
+    setLocationNotice(null)
+    manuallyEdited.current.clear()
     try {
       const fresh = await api.profile()
       setProfile(fresh)
       setValues(toValues(fresh))
+      try {
+        const detected = await api.detectLocation()
+        const hasSavedLocation = LOCATION_FIELDS.some((field) => Boolean(fresh.market[field]?.trim()))
+        if (hasSavedLocation && locationDiffers(fresh.market, detected)) {
+          setLocationPrompt(detected)
+        } else {
+          setValues((current) => {
+            const next = { ...current }
+            for (const field of DETECTED_FIELDS) {
+              if (!next[field.key]?.trim() && !manuallyEdited.current.has(field.key)) {
+                next[field.key] = detected[field.detected].trim()
+              }
+            }
+            return next
+          })
+        }
+      } catch {
+        setLocationNotice('Could not detect your location. You can enter these fields manually.')
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not load the profile.')
     } finally {
@@ -205,8 +197,23 @@ export function ProfileDrawer({
   const dirty = (Object.keys(values) as Name[]).some((name) => values[name] !== original[name])
 
   const change = (name: Name) => (value: string) => {
+    manuallyEdited.current.add(name)
     setValues((current) => ({ ...current, [name]: value }))
     setSaved(false)
+  }
+
+  const useDetectedLocation = () => {
+    if (!locationPrompt) return
+    setValues((current) => {
+      const next = { ...current }
+      for (const field of DETECTED_FIELDS) {
+        const value = locationPrompt[field.detected].trim()
+        if (value) next[field.key] = value
+      }
+      return next
+    })
+    setSaved(false)
+    setLocationPrompt(null)
   }
 
   const save = async (event: FormEvent) => {
@@ -247,20 +254,6 @@ export function ProfileDrawer({
     </label>
   )
 
-  const select = (field: Name, label: string, options: [string, string][], empty: string, wide = false) => (
-    <label className={`pf-field${wide ? ' wide' : ''}`}>
-      <span>{label}</span>
-      <select value={values[field]} onChange={(event) => change(field)(event.target.value)} disabled={busy}>
-        <option value="">{empty}</option>
-        {withCurrent(options, values[field]).map(([code, text]) => (
-          <option key={code} value={code}>
-            {text}
-          </option>
-        ))}
-      </select>
-    </label>
-  )
-
   return (
     <Drawer
       open={open}
@@ -281,7 +274,7 @@ export function ProfileDrawer({
           <button type="button" className="btn btn-sm btn-ghost" disabled={busy || !dirty} onClick={() => setValues(original)}>
             Discard
           </button>
-          <button type="submit" form="profile-form" className="btn btn-sm btn-primary" disabled={busy || !dirty}>
+          <button type="submit" form="profile-form" className="btn btn-sm btn-primary" disabled={busy || !dirty || Boolean(locationPrompt)}>
             {saving ? 'Saving…' : 'Save changes'}
           </button>
         </>
@@ -315,16 +308,27 @@ export function ProfileDrawer({
               : 'Tells stores which market you shop in, for prices and availability.'
           }
         >
+          {locationNotice && <div className="message error wide">{locationNotice}</div>}
+          {locationPrompt && (
+            <div className="message info wide pf-location-prompt" role="status">
+              <strong>Detected location: {[...new Set([locationPrompt.city, locationPrompt.region, locationPrompt.country, locationPrompt.postal_code].filter(Boolean))].join(', ')}</strong>
+              <p>Would you like to update the location fields to match?</p>
+              <div className="pf-location-actions">
+                <button type="button" className="btn btn-sm btn-primary" onClick={useDetectedLocation}>Yes, update</button>
+                <button type="button" className="btn btn-sm" onClick={() => setLocationPrompt(null)}>Keep current</button>
+              </div>
+            </div>
+          )}
           {hasAddress && input('street_address', 'Street address', { placeholder: 'House number and street', autoComplete: 'street-address', wide: true })}
           {hasAddress && input('city', 'City', { autoComplete: 'address-level2' })}
-          {input('region', 'State / province', { placeholder: 'e.g. CA, MH', autoComplete: 'address-level1' })}
+          {input('region', 'State / region', { placeholder: 'e.g. CA, MH', autoComplete: 'address-level1' })}
           {input('postal_code', 'Postal / ZIP code', { autoComplete: 'postal-code' })}
-          {select('country', 'Country', COUNTRIES, 'Select a country')}
+          {input('country', 'Country code', { placeholder: 'e.g. US, IN, GB', maxLength: 3 })}
         </Card>
 
         <Card icon={<IconGlobe size={15} />} title="Regional preferences" hint="Hints for prices and language. Stores may still answer in their own currency.">
-          {select('preferred_currency', 'Currency', CURRENCIES, 'Store default')}
-          {select('language', 'Language', LANGUAGES, 'Browser default')}
+          {input('preferred_currency', 'Currency code', { placeholder: 'e.g. USD, INR', maxLength: 3 })}
+          {input('language', 'Language', { placeholder: 'e.g. en, en-IN, fr-CA' })}
         </Card>
       </form>
     </Drawer>

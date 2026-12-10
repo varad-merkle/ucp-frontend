@@ -521,6 +521,33 @@
   gap: var(--s-3);
 }
 
+.pf-grid > .pf-location-prompt {
+  display: block;
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.pf-location-prompt strong {
+  display: block;
+  line-height: 1.45;
+}
+
+.pf-location-prompt p {
+  margin: 6px 0 10px;
+}
+
+.pf-location-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+
+.pf-location-actions .btn {
+  flex: 1 1 130px;
+  min-height: 40px;
+  white-space: normal;
+}
+
 .pf-field {
   display: flex;
   flex-direction: column;
