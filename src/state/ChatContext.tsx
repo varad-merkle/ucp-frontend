@@ -75,6 +75,10 @@ type ChatContextValue = {
   startCheckout: (storeId: string, storeName: string) => void
   /** Cancel the open checkout at the store (and stop waiting for its payment). */
   cancelCheckout: () => void
+  /** Pay now and place the order, for a store with no payment page of its own. */
+  completeOrder: () => void
+  /** Whether completeOrder's request is in flight. */
+  placingOrder: boolean
   newChat: () => void
   /** The session id, for calls made outside the transcript (the cart popup). */
   getSessionId: () => string | null
@@ -107,6 +111,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   const [sending, setSending] = useState(false)
   const [cartOpen, setCartOpen] = useState(false)
   const [awaitingPayment, setAwaitingPayment] = useState<AwaitingPayment | null>(null)
+  const [placingOrder, setPlacingOrder] = useState(false)
 
   const sessionId = useRef<string | null>(null)
   const counter = useRef(0)
@@ -213,6 +218,45 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     setAwaitingPayment(null)
     runTurn('Cancel checkout', () => api.cancelCheckout(sid))
   }, [runTurn])
+
+  /**
+   * The checkout card's Place the order button: pays with the store's own mock payment
+   * handler (no hand-off page). Reports the outcome the same way checkPayment does, as a
+   * payment card in the transcript, so a store with no continue_url ends up at the same
+   * "order placed" result as a store the shopper pays on its own page.
+   */
+  const completeOrder = useCallback(() => {
+    const sid = sessionId.current
+    if (!sid || placingOrder || inFlight.current) return
+    setPlacingOrder(true)
+
+    void (async () => {
+      try {
+        const reply = await api.completeCheckout(sid)
+        const { payment } = reply
+        setState(reply.state)
+        const turn = ++counter.current
+        setMessages((current) => [
+          ...current,
+          { id: `p${turn}`, role: 'assistant', blocks: [{ type: 'payment', payment }, ...reply.blocks] },
+        ])
+        setSuggestions(
+          payment.status === 'completed'
+            ? ['Find something else', "What's in my cart?"]
+            : ["What's in my cart?", 'Checkout again'],
+        )
+      } catch (error) {
+        const text = error instanceof AgentError ? error.message : 'Something went wrong placing the order.'
+        const turn = ++counter.current
+        setMessages((current) => [
+          ...current,
+          { id: `e${turn}`, role: 'assistant', blocks: [{ type: 'notice', tone: 'error', text }] },
+        ])
+      } finally {
+        setPlacingOrder(false)
+      }
+    })()
+  }, [placingOrder])
 
   const newChat = useCallback(() => {
     sessionId.current = null
@@ -324,6 +368,8 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       submitCheckoutDetails,
       startCheckout,
       cancelCheckout,
+      completeOrder,
+      placingOrder,
       newChat,
       getSessionId,
       applyReply,
@@ -343,6 +389,8 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       submitCheckoutDetails,
       startCheckout,
       cancelCheckout,
+      completeOrder,
+      placingOrder,
       newChat,
       getSessionId,
       applyReply,

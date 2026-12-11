@@ -13,8 +13,7 @@ import { formatAmount, titleCase } from '../../lib/format'
 import { Markdown } from '../../lib/markdown'
 import type { CheckoutDetails, CheckoutView, UcpMessage } from '../../lib/types'
 import { useChat } from '../../state/ChatContext'
-import { IconExternal, IconLock } from '../icons'
-// import { IconCheck } from '../icons'  // used by the payment buttons, switched off for now
+import { IconCheck, IconExternal, IconLock } from '../icons'
 
 type Field = keyof CheckoutDetails
 
@@ -140,13 +139,18 @@ function Totals({ totals, currency }: { totals: CheckoutView['totals']; currency
 }
 
 export function CheckoutBlock({ checkout }: { checkout: CheckoutView }) {
-  const { send, sending, beginPayment, awaitingPayment } = useChat()
+  const { send, sending, beginPayment, awaitingPayment, completeOrder, placingOrder } = useChat()
   const open = !['completed', 'canceled'].includes(checkout.status)
   // Store errors about a detail the form collects are shown next to that field;
   // everything else stays in the card's message list.
   const errors: Partial<Record<Field, string>> = {}
   // The same last step for every store: continue on the store's own checkout page.
   const storeUrl = open ? checkout.continue_url : null
+  // A store with no payment page of its own (no continue_url) takes payment directly here,
+  // with the Place the order button below, instead of the hand-off section. Gated on
+  // ready_for_complete too, so a real store between "incomplete" and getting its
+  // continue_url never shows this button by mistake.
+  const payHere = open && !storeUrl && checkout.status === 'ready_for_complete'
   // Messages only the buyer can resolve on the store's page (UCP requires_buyer_input /
   // requires_buyer_review, e.g. "An extension interaction is required…"). When the card
   // offers the store's page, the continue section explains them in plain words instead.
@@ -290,19 +294,17 @@ export function CheckoutBlock({ checkout }: { checkout: CheckoutView }) {
 
       <footer className="checkoutcard-foot">
         <Totals totals={checkout.totals} currency={checkout.currency} />
-        {/* Placing the order from here (UCP complete_checkout) is switched off: payment happens
-            on the store's own page, through the continue section above. Uncomment to bring back
-            the place-order button, with the IconCheck import.
-        <button
-          type="button"
-          className="btn btn-primary btn-block"
-          disabled={sending || checkout.status !== 'ready_for_complete'}
-          onClick={() => send('Place the order')}
-        >
-          <IconCheck size={15} />
-          {checkout.status === 'ready_for_complete' ? 'Place the order' : 'Complete the details above'}
-        </button>
-        */}
+        {payHere && (
+          <button
+            type="button"
+            className="btn btn-primary btn-block"
+            disabled={sending || placingOrder}
+            onClick={completeOrder}
+          >
+            <IconCheck size={15} />
+            {placingOrder ? 'Placing the order…' : 'Place the order'}
+          </button>
+        )}
         {checkout.links.length > 0 && (
           <div className="chip-row">
             {checkout.links.map((link) => (
