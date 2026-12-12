@@ -202,6 +202,13 @@ export const api = {
       body: JSON.stringify({ session_id: sessionId }),
     }),
 
+  /** The checkout card's Place the order button, for a store with no payment page of its own. */
+  completeCheckout: (sessionId: string) =>
+    json<CheckoutStatusReply>('/api/checkout/complete', {
+      method: 'POST',
+      body: JSON.stringify({ session_id: sessionId }),
+    }),
+
   /** The saved buyer profile and market preferences. */
   profile: () => json<Profile>('/api/profile'),
 
